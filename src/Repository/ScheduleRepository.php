@@ -144,10 +144,17 @@ final class ScheduleRepository
         return $stmt->fetchAll();
     }
 
-    public function findClosureByDate(string $date): ?array
+    public function sessionIdsForDateForUpdate(string $date): array
+    {
+        $stmt = $this->pdo->prepare('SELECT id FROM gym_sessions WHERE session_date = :date ORDER BY start_time, id FOR UPDATE');
+        $stmt->execute(['date' => $date]);
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    public function findClosureByDate(string $date, bool $forUpdate = false): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT * FROM schedule_closures WHERE closure_date = :closure_date LIMIT 1'
+            'SELECT * FROM schedule_closures WHERE closure_date = :closure_date LIMIT 1' . ($forUpdate ? ' FOR UPDATE' : '')
         );
         $stmt->execute(['closure_date' => $date]);
         return $stmt->fetch() ?: null;

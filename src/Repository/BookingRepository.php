@@ -106,13 +106,13 @@ final class BookingRepository
         return $stmt->fetchAll();
     }
 
-    public function activeBookingsForDate(string $date): array
+    public function activeBookingsForDate(string $date, bool $forUpdate = false): array
     {
         $stmt = $this->pdo->prepare("SELECT b.id AS booking_id, b.user_id, b.session_id, s.start_time, s.end_time
             FROM bookings b
             INNER JOIN gym_sessions s ON s.id=b.session_id
             WHERE s.session_date=:session_date AND b.status IN ('booked','checked_in')
-            ORDER BY s.start_time, b.id");
+            ORDER BY s.start_time, b.id" . ($forUpdate ? " FOR UPDATE" : ""));
         $stmt->execute(['session_date'=>$date]);
         return $stmt->fetchAll();
     }

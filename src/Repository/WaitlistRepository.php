@@ -104,7 +104,7 @@ final class WaitlistRepository
         return $stmt->fetchAll();
     }
 
-    public function waitingForSessions(array $sessionIds): array
+    public function waitingForSessions(array $sessionIds, bool $forUpdate = false): array
     {
         if ($sessionIds === []) return [];
         $placeholders = implode(',', array_fill(0, count($sessionIds), '?'));
@@ -112,7 +112,7 @@ final class WaitlistRepository
             FROM waitlist_entries w
             INNER JOIN gym_sessions s ON s.id=w.session_id
             WHERE w.status='waiting' AND w.session_id IN ({$placeholders})
-            ORDER BY w.joined_at");
+            ORDER BY w.joined_at" . ($forUpdate ? " FOR UPDATE" : ""));
         foreach (array_values($sessionIds) as $i => $id) $stmt->bindValue($i + 1, (int)$id, PDO::PARAM_INT);
         $stmt->execute();
         return $stmt->fetchAll();

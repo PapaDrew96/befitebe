@@ -612,88 +612,121 @@ final class ScheduleService
 
     public function createClosure(array $input, int $actorUserId): array
     {
-        (new InputValidator($input))
-            ->requiredDate('date')
-            ->optionalString('reason', 0, 500)
-            ->throwIfInvalid();
+        $isRange = array_key_exists('from', $input) || array_key_exists('to', $input);
+        $validator = new InputValidator($input);
+        if ($isRange) {
+            $validator->requiredDate('from')->requiredDate('to');
+        } else {
+            $validator->requiredDate('date');
+        }
+        $validator->optionalString('reason', 0, 500)->throwIfInvalid();
+
+        $from = $this->parseDate($isRange ? $input['from'] : $input['date'], $isRange ? 'from' : 'date');
+        $to = $isRange ? $this->parseDate($input['to'], 'to') : $from;
+        if ($to < $from) {
+            throw ApiException::validation(['to' => ['The end date must be on or after the start date.']]);
+        }
+        if ($isRange && $from < new DateTimeImmutable('today', $this->timezone)) {
+            throw ApiException::validation(['from' => ['Closure ranges cannot start in the past.']]);
+        }
+        if ($from->diff($to)->days >= 366) {
+            throw ApiException::validation(['to' => ['A closure range cannot exceed 366 days.']]);
+        }
 
         try {
-            $id = $this->database->transaction(
-                function () use ($input, $actorUserId): int {
-                    $id = $this->schedule->createClosure(
-                        $input['date'],
-                        isset($input['reason'])
-                            ? trim((string) $input['reason'])
-                            : null,
-                        $actorUserId
-                    );
-
-                    $reason = isset($input['reason']) && trim((string)$input['reason']) !== ''
-                        ? trim((string)$input['reason'])
-                        : 'The gym is closed on this date.';
-                    $cancelledAt = (new DateTimeImmutable('now', $this->timezone))->format('Y-m-d H:i:s');
-                    $sessions = $this->schedule->sessionsBetween($input['date'], $input['date']);
-                    $sessionIds = [];
-                    foreach ($sessions as $session) {
-                        $this->schedule->findSessionForUpdate((int)$session['id']);
-                        $sessionIds[] = (int)$session['id'];
+            $result = $this->database->transaction(function () use ($from, $to, $input, $actorUserId, $isRange): array {
+                $ids = [];
+                $skipped = [];
+                for ($day = $from; $day <= $to; $day = $day->modify('+1 day')) {
+                    $date = $day->format('Y-m-d');
+                    // Lock sessions before checking closures, matching the booking lock order.
+                    $sessionIds = $this->schedule->sessionIdsForDateForUpdate($date);
+                    if ($this->schedule->findClosureByDate($date, true)) {
+                        if (!$isRange) {
+                            throw ApiException::conflict('That date is already marked as closed.');
+                        }
+                        $skipped[] = $date;
+                        continue;
                     }
-                    foreach ($this->bookings->activeBookingsForDate($input['date']) as $booking) {
-                        $this->notifications->create(
-                            (int)$booking['user_id'],
-                            'gym_closed',
-                            'Gym closed on ' . $input['date'],
-                            $reason . ' Your reservation has been cancelled.',
-                            [
-                                'booking_id'=>(int)$booking['booking_id'],
-                                'session_id'=>(int)$booking['session_id'],
-                                'date'=>$input['date'],
-                                'start_time'=>substr((string)$booking['start_time'],0,5),
-                                'end_time'=>!empty($booking['end_time']) ? substr((string)$booking['end_time'],0,5) : null,
-                                'reason'=>$reason,
-                            ]
-                        );
-                        $this->bookings->cancel((int)$booking['booking_id'], $actorUserId, $cancelledAt);
-                    }
-                    foreach ($this->waitlist->waitingForSessions($sessionIds) as $entry) {
-                        $this->waitlist->leave((int)$entry['id']);
-                        $this->notifications->create(
-                            (int)$entry['user_id'],
-                            'waitlist_released',
-                            'Waiting list closed',
-                            'The gym is closed on ' . $input['date'] . '. Your waiting-list entry was released.',
-                            [
-                                'session_id'=>(int)$entry['session_id'],
-                                'date'=>$input['date'],
-                                'start_time'=>!empty($entry['start_time']) ? substr((string)$entry['start_time'],0,5) : null,
-                                'end_time'=>!empty($entry['end_time']) ? substr((string)$entry['end_time'],0,5) : null,
-                                'reason'=>$reason,
-                            ]
-                        );
-                    }
-
-                    $this->activity->log(
-                        $actorUserId,
-                        'schedule.closure_create',
-                        'schedule_closure',
-                        $id,
-                        ['date' => $input['date']]
-                    );
-                    return $id;
+                    $ids[] = $this->createClosureDay(['date' => $date, 'reason' => $input['reason'] ?? null], $actorUserId, $sessionIds);
                 }
-            );
+                return ['ids' => $ids, 'skipped' => $skipped];
+            });
         } catch (PDOException $exception) {
             if ($exception->getCode() === '23000') {
-                throw ApiException::conflict(
-                    'That date is already marked as closed.'
-                );
+                throw ApiException::conflict('That date is already marked as closed.');
             }
             throw $exception;
         }
 
-        return $this->normalizeClosure(
-            $this->schedule->findClosure($id)
+        if (!$isRange) {
+            return $this->normalizeClosure($this->schedule->findClosure($result['ids'][0]));
+        }
+        return [
+            'from' => $from->format('Y-m-d'),
+            'to' => $to->format('Y-m-d'),
+            'created_count' => count($result['ids']),
+            'skipped_count' => count($result['skipped']),
+            'skipped_dates' => $result['skipped'],
+        ];
+    }
+
+    private function createClosureDay(array $input, int $actorUserId, array $sessionIds): int
+    {
+        $id = $this->schedule->createClosure(
+            $input['date'],
+            isset($input['reason'])
+                ? trim((string) $input['reason'])
+                : null,
+            $actorUserId
         );
+
+        $reason = isset($input['reason']) && trim((string)$input['reason']) !== ''
+            ? trim((string)$input['reason'])
+            : 'The gym is closed on this date.';
+        $cancelledAt = (new DateTimeImmutable('now', $this->timezone))->format('Y-m-d H:i:s');
+        foreach ($this->bookings->activeBookingsForDate($input['date'], true) as $booking) {
+            $this->notifications->create(
+                (int)$booking['user_id'],
+                'gym_closed',
+                'Gym closed on ' . $input['date'],
+                $reason . ' Your reservation has been cancelled.',
+                [
+                    'booking_id'=>(int)$booking['booking_id'],
+                    'session_id'=>(int)$booking['session_id'],
+                    'date'=>$input['date'],
+                    'start_time'=>substr((string)$booking['start_time'],0,5),
+                    'end_time'=>!empty($booking['end_time']) ? substr((string)$booking['end_time'],0,5) : null,
+                    'reason'=>$reason,
+                ]
+            );
+            $this->bookings->cancel((int)$booking['booking_id'], $actorUserId, $cancelledAt);
+        }
+        foreach ($this->waitlist->waitingForSessions($sessionIds, true) as $entry) {
+            $this->waitlist->leave((int)$entry['id']);
+            $this->notifications->create(
+                (int)$entry['user_id'],
+                'waitlist_released',
+                'Waiting list closed',
+                'The gym is closed on ' . $input['date'] . '. Your waiting-list entry was released.',
+                [
+                    'session_id'=>(int)$entry['session_id'],
+                    'date'=>$input['date'],
+                    'start_time'=>!empty($entry['start_time']) ? substr((string)$entry['start_time'],0,5) : null,
+                    'end_time'=>!empty($entry['end_time']) ? substr((string)$entry['end_time'],0,5) : null,
+                    'reason'=>$reason,
+                ]
+            );
+        }
+
+        $this->activity->log(
+            $actorUserId,
+            'schedule.closure_create',
+            'schedule_closure',
+            $id,
+            ['date' => $input['date']]
+        );
+        return $id;
     }
 
     public function deleteClosure(int $id, int $actorUserId): void

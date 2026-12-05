@@ -87,6 +87,16 @@ final class ScheduleRepository
         ]);
     }
 
+    public function existingSessionSlots(string $from, string $to): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT session_date, start_time FROM gym_sessions
+             WHERE session_date BETWEEN :from_date AND :to_date'
+        );
+        $stmt->execute(['from_date' => $from, 'to_date' => $to]);
+        return $stmt->fetchAll();
+    }
+
     public function sessionsBetween(string $from, string $to): array
     {
         $stmt = $this->pdo->prepare(

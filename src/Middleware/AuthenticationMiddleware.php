@@ -66,7 +66,13 @@ final class AuthenticationMiddleware implements MiddlewareInterface
             }
         }
 
-        $this->tokens->touch($tokenHash, $now->format('Y-m-d H:i:s'));
+        // Preserve token validation on every request; throttle only activity writes.
+        $touchSeconds = min(300, max(1, intdiv($this->idleTtlMinutes * 60, 10)));
+        $touchCutoff = $now->modify('-' . $touchSeconds . ' seconds')->format('Y-m-d H:i:s');
+        $lastUsed = $user['token_last_used_at'] ?? null;
+        if ($lastUsed === null || $lastUsed <= $touchCutoff) {
+            $this->tokens->touch($tokenHash, $now->format('Y-m-d H:i:s'), $touchCutoff);
+        }
 
         return $handler->handle(
             $request

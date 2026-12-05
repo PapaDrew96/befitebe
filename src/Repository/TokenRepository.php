@@ -46,12 +46,14 @@ final class TokenRepository
         return $stmt->fetch() ?: null;
     }
 
-    public function touch(string $tokenHash, string $dateTime): void
+    public function touch(string $tokenHash, string $dateTime, string $cutoff): void
     {
         $stmt = $this->pdo->prepare(
-            'UPDATE api_tokens SET last_used_at = :last_used_at WHERE token_hash = :token_hash'
+            'UPDATE api_tokens SET last_used_at = :last_used_at
+             WHERE token_hash = :token_hash
+               AND (last_used_at IS NULL OR last_used_at <= :touch_cutoff)'
         );
-        $stmt->execute(['last_used_at' => $dateTime, 'token_hash' => $tokenHash]);
+        $stmt->execute(['last_used_at' => $dateTime, 'token_hash' => $tokenHash, 'touch_cutoff' => $cutoff]);
     }
 
     public function deleteByHash(string $tokenHash): void

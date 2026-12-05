@@ -753,6 +753,10 @@ final class ScheduleService
         DateTimeImmutable $to
     ): void {
         $templates = $this->schedule->templates(true);
+        $existing = [];
+        foreach ($this->schedule->existingSessionSlots($from->format('Y-m-d'), $to->format('Y-m-d')) as $slot) {
+            $existing[$slot['session_date'] . ' ' . $slot['start_time']] = true;
+        }
 
         for (
             $date = $from;
@@ -763,10 +767,12 @@ final class ScheduleService
 
             foreach ($templates as $template) {
                 if ((int) $template['weekday'] === $weekday) {
-                    $this->schedule->createFromTemplateIfMissing(
-                        $template,
-                        $date->format('Y-m-d')
-                    );
+                    $dateKey = $date->format('Y-m-d');
+                    $slotKey = $dateKey . ' ' . $template['start_time'];
+                    if (!isset($existing[$slotKey])) {
+                        $this->schedule->createFromTemplateIfMissing($template, $dateKey);
+                        $existing[$slotKey] = true;
+                    }
                 }
             }
         }

@@ -8,7 +8,7 @@ final class MemberWelcomeEmail
 {
     public static function subject(): string
     {
-        return 'Καλώς ήρθες στο BE-FIT | Welcome to BE-FIT';
+        return 'BE-FIT | Η νέα εφαρμογή είναι εδώ! / Our new app is here!';
     }
 
     public static function html(
@@ -54,7 +54,7 @@ final class MemberWelcomeEmail
     color:transparent;
 ">
     Ο λογαριασμός σου στο BE-FIT είναι έτοιμος.
-    Your BE-FIT account is ready.
+    A new era for BE-FIT begins!
 </div>
 
 <table
@@ -158,7 +158,7 @@ final class MemberWelcomeEmail
                                 font-weight:700;
                             "
                         >
-                            Ο λογαριασμός σου είναι έτοιμος.
+                            Η νέα εποχή του BE-FIT ξεκινά!
                         </h1>
 
                         <p
@@ -169,10 +169,19 @@ final class MemberWelcomeEmail
                                 line-height:25px;
                             "
                         >
-                            Καλώς ήρθες στο BE-FIT.
-                            Μπορείς πλέον να συνδεθείς στην εφαρμογή
-                            και να διαχειρίζεσαι εύκολα τις κρατήσεις
-                            των προπονήσεών σου.
+                            Με μεγάλη χαρά σού παρουσιάζουμε τη νέα εφαρμογή του BE-FIT Training Center.
+                            <br><br>
+                            Από τον <strong>Ιανουάριο του 2027</strong>, οι κρατήσεις των προπονήσεων θα πραγματοποιούνται μέσω της νέας εφαρμογής, αντικαθιστώντας το κοινόχρηστο Excel.
+                            <br><br>
+                            Έχεις επιλεγεί να συμμετάσχεις στην πρώτη δοκιμαστική περίοδο της εφαρμογής, πριν από την επίσημη έναρξή της.
+<br><br>
+<strong style="color:#db5726;">Τι χρειάζεται να κάνεις κατά τη δοκιμαστική περίοδο;</strong>
+<br><br>
+Κατά τη διάρκεια του Δεκεμβρίου, θα σε παρακαλούσαμε, εφόσον είναι εφικτό, να καταχωρείς τις κρατήσεις των προπονήσεών σου τόσο στο κοινόχρηστο Excel, όπως κάνεις μέχρι σήμερα, όσο και στη νέα εφαρμογή BE-FIT, επιλέγοντας τις ίδιες ημέρες και ώρες.
+<br><br>
+Με αυτόν τον τρόπο, μας βοηθάς να διασφαλίσουμε την ομαλή μετάβαση στο νέο σύστημα από τον Ιανουάριο του 2027.
+                            <br><br>
+                            Ο προσωπικός σου λογαριασμός είναι ήδη έτοιμος! Μπορείς να βλέπεις το πρόγραμμα, να πραγματοποιείς κρατήσεις, να διαχειρίζεσαι τις ακυρώσεις σου και να λαμβάνεις ενημερώσεις.
                         </p>
 
                     </td>
@@ -241,7 +250,7 @@ final class MemberWelcomeEmail
                                             letter-spacing:1px;
                                         "
                                     >
-                                        ΚΩΔΙΚΟΣ ΠΡΟΣΒΑΣΗΣ / PASSWORD
+                                        ΠΡΟΣΩΡΙΝΟΣ ΚΩΔΙΚΟΣ / TEMPORARY PASSWORD
                                     </div>
 
                                     <div
@@ -323,9 +332,10 @@ final class MemberWelcomeEmail
                                 text-align:center;
                             "
                         >
-                            Χρησιμοποίησε το email και τον κωδικό
-                            πρόσβασης που εμφανίζονται παραπάνω
-                            για να συνδεθείς.
+                            Χρησιμοποίησε τα παραπάνω στοιχεία για την πρώτη σου σύνδεση.
+                            Θα σου ζητηθεί να ορίσεις τον προσωπικό σου κωδικό πρόσβασης.
+                            <br><br>
+                            Η γνώμη σου είναι σημαντική για εμάς. Σε ευχαριστούμε που συμμετέχεις στη δοκιμαστική περίοδο!
                         </p>
 
                     </td>
@@ -373,7 +383,7 @@ final class MemberWelcomeEmail
                                 font-weight:700;
                             "
                         >
-                            Your BE-FIT account is ready.
+                            A new era for BE-FIT begins!
                         </h2>
 
                         <p
@@ -384,11 +394,19 @@ final class MemberWelcomeEmail
                                 line-height:24px;
                             "
                         >
-                            Welcome to BE-FIT.
-                            You can now sign in to the application
-                            and manage your training bookings easily.
-                            Use the email address and password shown
-                            above to access your account.
+                            We are excited to introduce the new BE-FIT Training Center application.
+                            <br><br>
+                            Starting in <strong>January 2027</strong>, training bookings will be managed through our new application, replacing the shared Excel spreadsheet.
+                            <br><br>
+                            You have been selected to participate in our pilot testing programme before the official launch.
+<br><br>
+<strong style="color:#db5726;">What should you do during the trial period?</strong>
+<br><br>
+Throughout December, we kindly ask you, whenever possible, to register your training bookings both in the shared Excel spreadsheet, as usual, and in the new BE-FIT application, selecting the same dates and times.
+<br><br>
+This will help us ensure a smooth transition to the new booking system in January 2027.
+                            <br><br>
+                            Your personal account is ready! You can view the training schedule, manage bookings and cancellations, and receive notifications.
                         </p>
 
                     </td>
@@ -526,19 +544,22 @@ BE-FIT TRAINING CENTER
 
 Καλώς ήρθες στο BE-FIT!
 
-Ο λογαριασμός σου είναι έτοιμος.
-Μπορείς πλέον να συνδεθείς στην εφαρμογή και να διαχειρίζεσαι τις κρατήσεις των προπονήσεών σου.
+Η νέα εποχή του BE-FIT ξεκινά!
+Από τον Ιανουάριο του 2027, η νέα εφαρμογή BE-FIT αντικαθιστά το κοινόχρηστο Excel.
+Έχεις επιλεγεί για την πρώτη δοκιμαστική περίοδο.
+Κατά τη διάρκεια του Δεκεμβρίου, εφόσον είναι εφικτό, καταχώρησε τις κρατήσεις σου τόσο στο κοινόχρηστο Excel όσο και στη νέα εφαρμογή, επιλέγοντας τις ίδιες ημέρες και ώρες.
+Ο προσωπικός σου λογαριασμός είναι έτοιμος.
 
 Email:
 {$email}
 
-Κωδικός πρόσβασης:
+Προσωρινός κωδικός πρόσβασης:
 {$password}
 
 Άνοιγμα BE-FIT:
 https://app.befittraining.gr
 
-Χρησιμοποίησε το email και τον κωδικό πρόσβασης παραπάνω για να συνδεθείς.
+Συνδέσου με τα παραπάνω στοιχεία και όρισε τον προσωπικό σου κωδικό πρόσβασης.
 
 Κράτησε τα στοιχεία σύνδεσής σου ασφαλή και μην κοινοποιείς τον κωδικό πρόσβασής σου.
 
@@ -548,20 +569,23 @@ https://app.befittraining.gr
 
 WELCOME TO BE-FIT
 
-Your BE-FIT account is ready.
+A new era for BE-FIT begins!
 
-You can now sign in to the application and manage your training bookings.
+Starting in January 2027, the new BE-FIT application replaces the shared Excel spreadsheet.
+You have been selected to participate in our pilot testing programme.
+Throughout December, whenever possible, register your bookings in both the shared Excel spreadsheet and the new application, selecting the same dates and times.
+Your personal account is ready.
 
 Email:
 {$email}
 
-Password:
+Temporary password:
 {$password}
 
 Open BE-FIT:
 https://app.befittraining.gr
 
-Use the email address and password above to sign in.
+Sign in using the credentials above and set your personal password.
 
 Keep your login credentials private and secure.
 

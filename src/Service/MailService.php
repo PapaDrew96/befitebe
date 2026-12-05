@@ -43,13 +43,15 @@ final class MailService
         string $to,
         string $subject,
         string $html,
-        string $text = ''
+        string $text = '',
+        array $cc = []
     ): bool {
         return $this->send(
             $to,
             $subject,
             $html,
-            $text
+            $text,
+            $cc
         );
     }
 
@@ -57,7 +59,8 @@ final class MailService
         string $to,
         string $subject,
         string $body,
-        ?string $plainText
+        ?string $plainText,
+        array $cc = []
     ): bool {
         if (
             !$this->enabled ||
@@ -110,6 +113,10 @@ final class MailService
             );
 
             $mail->addAddress($to);
+
+            foreach ($cc as $ccEmail) {
+                $mail->addCC($ccEmail);
+            }
 
             $mail->Subject = $subject;
 

@@ -84,6 +84,15 @@ return [
         'firebase_project_id' => trim((string)$env('FIREBASE_PROJECT_ID', '')),
         'firebase_credentials_path' => trim((string)$env('FIREBASE_CREDENTIALS_PATH', '')),
     ],
+    'web_push' => [
+        'enabled' => $bool($env('WEB_PUSH_ENABLED', false)),
+        'subject' => trim((string)$env('WEB_PUSH_SUBJECT', '')),
+        'public_key' => trim((string)$env('WEB_PUSH_PUBLIC_KEY', '')),
+        'private_key' => trim((string)$env('WEB_PUSH_PRIVATE_KEY', '')),
+        'ttl' => 3600,
+        'batch_size' => 50,
+        'max_attempts' => 3,
+    ],
     'schedule' => [
         'max_days_ahead' => max(7, (int) $env('SCHEDULE_MAX_DAYS_AHEAD', 120)),
     ],

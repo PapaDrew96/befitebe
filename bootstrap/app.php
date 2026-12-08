@@ -35,6 +35,7 @@ use Befit\Repository\AnnouncementRepository;
 use Befit\Repository\BookingRepository;
 use Befit\Repository\DashboardRepository;
 use Befit\Repository\NotificationRepository;
+use Befit\Repository\PushNotificationQueueRepository;
 use Befit\Repository\PushDeviceRepository;
 use Befit\Repository\PasswordResetRepository;
 use Befit\Repository\PaymentRepository;
@@ -136,7 +137,10 @@ $pushNotificationService = new PushNotificationService(
 $notificationDispatcher = new NotificationDispatcher(
     $database,
     $notificationRepository,
-    $pushNotificationService
+    $pushNotificationService,
+    !empty($config['web_push']['enabled'])
+        ? new PushNotificationQueueRepository($pdo)
+        : null
 );
 
 $passwordHasher = new PasswordHasher(

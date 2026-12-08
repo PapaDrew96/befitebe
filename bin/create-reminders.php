@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 use Befit\Database\Database;
 use Befit\Repository\NotificationRepository;
+use Befit\Repository\PushNotificationQueueRepository;
 use Befit\Repository\PushDeviceRepository;
 use Befit\Security\ProductionSecurity;
 use Befit\Service\FcmService;
@@ -61,7 +62,10 @@ $pushNotificationService = new PushNotificationService(
 $notifications = new NotificationDispatcher(
     $database,
     $notificationRepository,
-    $pushNotificationService
+    $pushNotificationService,
+    !empty($config['web_push']['enabled'])
+        ? new PushNotificationQueueRepository($pdo)
+        : null
 );
 
 $from = new DateTimeImmutable('tomorrow 00:00:00');

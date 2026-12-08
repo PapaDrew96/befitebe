@@ -94,7 +94,16 @@ final class NotificationContentService
                         : 'Your membership is valid until ' . $validUntil . '.';
                 }
                 break;
+                case 'announcement_published':
+                $title = $language === 'el'
+                    ? 'Νέα ανακοίνωση BE-FIT'
+                    : 'New BE-FIT announcement';
 
+                $body = $language === 'el'
+                    ? 'Υπάρχει νέα ανακοίνωση από το γυμναστήριο.'
+                    : 'A new announcement is available from the gym.';
+
+                break;
             case 'session_reminder':
                 $title = $language === 'el' ? 'Υπενθύμιση προπόνησης' : 'Training reminder';
                 $body = $language === 'el'

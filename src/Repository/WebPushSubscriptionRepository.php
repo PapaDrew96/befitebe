@@ -106,4 +106,84 @@ final class WebPushSubscriptionRepository
 
         $stmt->execute(['user_id' => $userId]);
     }
+
+    public function registerForSession(
+        int $userId,
+        string $tokenHash,
+        string $endpoint,
+        string $p256dh,
+        string $auth,
+        string $language
+    ): bool {
+        $hash = hash('sha256', $endpoint);
+
+        $stmt = $this->pdo->prepare(
+            'INSERT INTO web_push_subscriptions
+                (user_id, auth_token_hash, endpoint, endpoint_hash, p256dh, auth, language)
+            VALUES
+                (:user_id, :token_hash, :endpoint, :endpoint_hash, :p256dh, :auth, :language)
+            ON DUPLICATE KEY UPDATE id = id'
+        );
+
+        $stmt->execute([
+            'user_id' => $userId,
+            'token_hash' => $tokenHash,
+            'endpoint' => $endpoint,
+            'endpoint_hash' => $hash,
+            'p256dh' => $p256dh,
+            'auth' => $auth,
+            'language' => $language,
+        ]);
+
+        $stmt = $this->pdo->prepare(
+            'SELECT user_id
+            FROM web_push_subscriptions
+            WHERE endpoint_hash = :endpoint_hash
+            FOR UPDATE'
+        );
+
+        $stmt->execute(['endpoint_hash' => $hash]);
+
+        if ((int)$stmt->fetchColumn() !== $userId) {
+            return false;
+        }
+
+        $stmt = $this->pdo->prepare(
+            'UPDATE web_push_subscriptions
+            SET auth_token_hash = :token_hash,
+                p256dh = :p256dh,
+                auth = :auth,
+                language = :language,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE endpoint_hash = :endpoint_hash
+            AND user_id = :user_id'
+        );
+
+        $stmt->execute([
+            'token_hash' => $tokenHash,
+            'p256dh' => $p256dh,
+            'auth' => $auth,
+            'language' => $language,
+            'endpoint_hash' => $hash,
+            'user_id' => $userId,
+        ]);
+
+        return true;
+    }
+
+    public function deleteForSession(
+        int $userId,
+        string $tokenHash
+    ): void {
+        $stmt = $this->pdo->prepare(
+            'DELETE FROM web_push_subscriptions
+            WHERE user_id = :user_id
+            AND auth_token_hash = :token_hash'
+        );
+
+        $stmt->execute([
+            'user_id' => $userId,
+            'token_hash' => $tokenHash,
+        ]);
+    }
 }

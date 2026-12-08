@@ -63,6 +63,10 @@ use Befit\Service\ReportService;
 use Befit\Service\ScheduleService;
 use Befit\Service\SettingsService;
 use Befit\Service\UserService;
+use Befit\Repository\WebPushSubscriptionRepository;
+use Befit\Service\WebPushSubscriptionValidator;
+use Befit\Service\WebPushSubscriptionService;
+use Befit\Service\WebPushService;
 use Befit\Support\ClientIpResolver;
 use Dotenv\Dotenv;
 use Monolog\Handler\StreamHandler;
@@ -116,6 +120,7 @@ $waitlistRepository = new WaitlistRepository($pdo);
 $notificationRepository = new NotificationRepository($pdo);
 $passwordResetRepository = new PasswordResetRepository($pdo);
 $pushDeviceRepository = new PushDeviceRepository($pdo);
+$webPushSubscriptionRepository = new WebPushSubscriptionRepository($pdo);
 $reportRepository = new ReportRepository($pdo);
 $paymentRepository = new PaymentRepository($pdo);
 $fcmService = new FcmService(
@@ -159,7 +164,8 @@ $authService = new AuthService(
     $activityRepository,
     $passwordHasher,
     $config['auth']['token_ttl_days'],
-    $config['auth']['token_max_active_per_user']
+    $config['auth']['token_max_active_per_user'],
+    $webPushSubscriptionRepository
 );
 $userService = new UserService(
     $database,
@@ -225,6 +231,21 @@ $settingsService = new SettingsService(
 );
 $notificationService = new NotificationService($notificationRepository);
 $pushDeviceService = new PushDeviceService($pushDeviceRepository);
+$webPushValidator = new WebPushSubscriptionValidator();
+
+$webPushService = new WebPushService(
+    $config['web_push'],
+    $webPushValidator,
+    $notificationContentService,
+    $logger
+);
+
+$webPushSubscriptionService = new WebPushSubscriptionService(
+    $database,
+    $webPushSubscriptionRepository,
+    $webPushValidator,
+    $webPushService
+);
 $mailService = new MailService(
     $config['mail']['enabled'],
     $config['mail']['host'],
@@ -274,9 +295,10 @@ $c = [
     BookingRulesController::class => new BookingRulesController($settingsService),
     AnnouncementController::class => new AnnouncementController($announcementService),
     NotificationController::class => new NotificationController(
-    $notificationService,
-    $pushDeviceService
-),
+        $notificationService,
+        $pushDeviceService,
+        $webPushSubscriptionService
+    ),
     AdminDashboardController::class => new AdminDashboardController($dashboardService),
     AdminUserController::class => new AdminUserController($userService, $paymentService),
     AdminPaymentController::class => new AdminPaymentController($paymentService),

@@ -92,6 +92,9 @@ return static function (App $app, array $c): void {
             $member->delete('/profile/account', [$c[ProfileController::class], 'deleteAccount']);
             $member->post('/profile/push-devices', [$c[NotificationController::class], 'registerPushDevice']);
             $member->delete('/profile/push-devices', [$c[NotificationController::class], 'unregisterPushDevice']);
+            $member->get('/profile/web-push/config', [$c[NotificationController::class], 'webPushConfig']);
+            $member->post('/profile/web-push/subscriptions', [$c[NotificationController::class], 'registerWebPush']);
+            $member->delete('/profile/web-push/subscriptions', [$c[NotificationController::class], 'unregisterWebPush']);
 
             $member->get('/schedule/week', [$c[ScheduleController::class], 'week']);
 

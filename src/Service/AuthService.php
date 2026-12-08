@@ -12,6 +12,7 @@ use Befit\Repository\UserRepository;
 use Befit\Security\PasswordHasher;
 use Befit\Support\InputValidator;
 use Befit\Support\UserPresenter;
+use Befit\Repository\WebPushSubscriptionRepository;
 use DateTimeImmutable;
 
 final class AuthService
@@ -23,7 +24,8 @@ final class AuthService
         private readonly ActivityLogRepository $activity,
         private readonly PasswordHasher $passwords,
         private readonly int $tokenTtlDays,
-        private readonly int $maxActiveTokens
+        private readonly int $maxActiveTokens,
+        private readonly ?WebPushSubscriptionRepository $webPushSubscriptions = null
     ) {
     }
 
@@ -108,6 +110,11 @@ final class AuthService
     public function logout(int $userId, string $tokenHash): void
     {
         $this->database->transaction(function () use ($userId, $tokenHash): void {
+            $this->webPushSubscriptions?->deleteForSession(
+                $userId,
+                $tokenHash
+            );
+
             $this->tokens->deleteByHash($tokenHash);
             $this->activity->log($userId, 'auth.logout', 'user', $userId);
         });

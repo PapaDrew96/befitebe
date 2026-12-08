@@ -64,7 +64,14 @@ final class TokenRepository
 
     public function deleteForUser(int $userId): void
     {
-        $stmt = $this->pdo->prepare('DELETE FROM api_tokens WHERE user_id = :user_id');
+        $stmt = $this->pdo->prepare(
+            'DELETE FROM api_tokens WHERE user_id = :user_id'
+        );
+        $stmt->execute(['user_id' => $userId]);
+
+        $stmt = $this->pdo->prepare(
+            'DELETE FROM web_push_subscriptions WHERE user_id = :user_id'
+        );
         $stmt->execute(['user_id' => $userId]);
     }
 

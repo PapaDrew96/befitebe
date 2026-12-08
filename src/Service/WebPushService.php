@@ -18,6 +18,7 @@ final class WebPushService
     public function __construct(
         private readonly array $config,
         private readonly WebPushSubscriptionValidator $validator,
+        // Retained for compatibility with the existing bootstrap and worker.
         private readonly NotificationContentService $content,
         private readonly LoggerInterface $logger
     ) {}
@@ -95,33 +96,35 @@ final class WebPushService
 
         try {
             $this->validator->validateEndpoint(
-                (string)$subscription['endpoint']
+                (string)($subscription['endpoint'] ?? '')
             );
 
             $this->validator->validateKeys(
-                (string)$subscription['p256dh'],
-                (string)$subscription['auth']
+                (string)($subscription['p256dh'] ?? ''),
+                (string)($subscription['auth'] ?? '')
             );
-        } catch (Throwable $e) {
+        } catch (\InvalidArgumentException $e) {
             $result['error'] = 'invalid_subscription';
             return $result;
         }
 
         try {
-            $message = $this->content->format(
-                $type,
-                $title,
-                $body,
-                $data,
-                (string)($subscription['language'] ?? 'el')
-            );
+            $language = ($subscription['language'] ?? 'el') === 'en'
+                ? 'en'
+                : 'el';
 
+            // Never send personal booking/payment content outside the app.
+            // Preserve a generic notification and a safe route for older workers.
             $payload = json_encode([
-                'title' => mb_substr($message['title'], 0, 100),
-                'body' => mb_substr($message['body'], 0, 300),
-                'route' => $message['route'],
-                'type' => $type,
-                'notification_id' => $data['notification_id'] ?? null,
+                'title' => 'BE-FIT Training Center',
+                'body' => $language === 'en'
+                    ? 'You have a new notification. Open BE-FIT to view it.'
+                    : 'Έχεις μια νέα ειδοποίηση. Άνοιξε το BE-FIT για να τη δεις.',
+                'route' => '#/notifications',
+                'notification_id' => isset($data['notification_id'])
+                    ? (int)$data['notification_id']
+                    : null,
+                'language' => $language,
             ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 
             $target = Subscription::create([
@@ -151,7 +154,6 @@ final class WebPushService
                     $status === 429 ||
                     $status >= 500
                 );
-
                 $result['error'] = 'web_push_delivery_failed';
 
                 $this->logger->warning('Web Push delivery failed.', [

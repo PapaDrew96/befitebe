@@ -138,4 +138,27 @@ final class WebPushSubscriptionService
             $tokenHash
         );
     }
+
+    public function status(int $userId, array $input): array
+    {
+        $endpoint = is_string($input['endpoint'] ?? null)
+            ? $input['endpoint']
+            : '';
+
+        try {
+            $this->validator->validateEndpoint($endpoint);
+        } catch (InvalidArgumentException $e) {
+            throw ApiException::validation([
+                'endpoint' => [$e->getMessage()],
+            ]);
+        }
+
+        return [
+            'enabled' => $this->webPush->isEnabled(),
+            'registered' => $this->subscriptions->isRegisteredForUser(
+                $userId,
+                $endpoint
+            ),
+        ];
+    }
 }

@@ -79,12 +79,6 @@ if (!$service->isEnabled()) {
 
 $batch = max(1, min(50, (int)($web['batch_size'] ?? 50)));
 $maxAttempts = max(1, min(10, (int)($web['max_attempts'] ?? 3)));
-$idleTtlMinutes = (int)($config['auth']['token_idle_ttl_minutes'] ?? 0);
-
-if ($idleTtlMinutes <= 0) {
-    fwrite(STDERR, "Invalid authentication idle TTL configuration.\n");
-    exit(1);
-}
 
 // Prevent concurrent queue workers.
 $lock = 'befit-wp-' . substr(
@@ -115,32 +109,18 @@ $stats = [
 $deadline = microtime(true) + 40;
 
 try {
-    // Remove subscriptions belonging to invalid or expired sessions.
-    $now = new DateTimeImmutable();
-
+    // Subscription lifetime is independent of normal API token expiry.
+    // Explicit revocation is handled by the authentication/account services.
     $cleanup = $pdo->prepare("
         DELETE s
         FROM web_push_subscriptions s
-        LEFT JOIN api_tokens t
-            ON t.token_hash = s.auth_token_hash
-            AND t.user_id = s.user_id
-        LEFT JOIN users u
-            ON u.id = s.user_id
-        WHERE t.id IS NULL
-            OR u.id IS NULL
+        LEFT JOIN users u ON u.id = s.user_id
+        WHERE u.id IS NULL
             OR u.status <> 'active'
             OR u.must_change_password = 1
-            OR t.expires_at <= :now
-            OR COALESCE(t.last_used_at, t.created_at) <= :idle_cutoff
+            OR s.auth_token_hash IS NULL
     ");
-
-    $cleanup->execute([
-        'now' => $now->format('Y-m-d H:i:s'),
-        'idle_cutoff' => $now
-            ->modify('-' . $idleTtlMinutes . ' minutes')
-            ->format('Y-m-d H:i:s'),
-    ]);
-
+    $cleanup->execute();
     $stats['subscriptions_cleaned'] = $cleanup->rowCount();
 
     // Recover jobs interrupted by a previous worker.
@@ -189,7 +169,7 @@ try {
             AND status = 'pending'
     ");
 
-    // Verify subscription ownership, user status and session validity.
+    // Verify subscription ownership and account status before delivery.
     $load = $pdo->prepare("
         SELECT
             q.id,
@@ -217,14 +197,10 @@ try {
             ON u.id = n.user_id
             AND u.status = 'active'
             AND u.must_change_password = 0
-        INNER JOIN api_tokens t
-            ON t.token_hash = s.auth_token_hash
-            AND t.user_id = s.user_id
         WHERE q.id = :id
             AND q.status = 'processing'
             AND q.lock_token = :token
-            AND t.expires_at > :now
-            AND COALESCE(t.last_used_at, t.created_at) > :idle_cutoff
+            AND s.auth_token_hash IS NOT NULL
     ");
 
     // Finalize a queue item or schedule another attempt.
@@ -280,16 +256,9 @@ try {
             continue;
         }
 
-        // Recalculate the session validity timestamps before each delivery.
-        $now = new DateTimeImmutable();
-
         $load->execute([
             'id' => $id,
             'token' => $token,
-            'now' => $now->format('Y-m-d H:i:s'),
-            'idle_cutoff' => $now
-                ->modify('-' . $idleTtlMinutes . ' minutes')
-                ->format('Y-m-d H:i:s'),
         ]);
 
         $row = $load->fetch();
@@ -298,7 +267,7 @@ try {
 
         $status = 'failed';
         $delay = 0;
-        $error = 'subscription_or_session_invalid';
+        $error = 'subscription_or_account_invalid';
 
         if ($row !== false) {
             $data = json_decode(

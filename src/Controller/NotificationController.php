@@ -137,4 +137,17 @@ final class NotificationController extends BaseController
             'Web Push subscription removed.'
         );
     }
+
+    public function webPushStatus(
+        ServerRequestInterface $request,
+        ResponseInterface $response
+    ): ResponseInterface {
+        return ApiResponse::success(
+            $response,
+            $this->webPush->status(
+                $this->userId($request),
+                $this->body($request)
+            )
+        );
+    }
 }

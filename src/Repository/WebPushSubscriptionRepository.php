@@ -186,4 +186,25 @@ final class WebPushSubscriptionRepository
             'token_hash' => $tokenHash,
         ]);
     }
+
+    public function isRegisteredForUser(
+        int $userId,
+        string $endpoint
+    ): bool {
+        $stmt = $this->pdo->prepare(
+            'SELECT 1
+            FROM web_push_subscriptions
+            WHERE user_id = :user_id
+            AND endpoint_hash = :endpoint_hash
+            AND auth_token_hash IS NOT NULL
+            LIMIT 1'
+        );
+
+        $stmt->execute([
+            'user_id' => $userId,
+            'endpoint_hash' => hash('sha256', $endpoint),
+        ]);
+
+        return (bool)$stmt->fetchColumn();
+    }
 }

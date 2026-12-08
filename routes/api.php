@@ -95,6 +95,7 @@ return static function (App $app, array $c): void {
             $member->get('/profile/web-push/config', [$c[NotificationController::class], 'webPushConfig']);
             $member->post('/profile/web-push/subscriptions', [$c[NotificationController::class], 'registerWebPush']);
             $member->delete('/profile/web-push/subscriptions', [$c[NotificationController::class], 'unregisterWebPush']);
+            $member->post('/profile/web-push/status', [$c[NotificationController::class], 'webPushStatus']);
 
             $member->get('/schedule/week', [$c[ScheduleController::class], 'week']);
 

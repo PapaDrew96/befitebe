@@ -115,6 +115,48 @@ final class WebPushSubscriptionRepository
         string $auth,
         string $language
     ): bool {
+
+        $stmt = $this->pdo->prepare(
+        "SELECT id
+        FROM users
+        WHERE id = :user_id
+        AND status = 'active'
+        AND must_change_password = 0
+        FOR UPDATE"
+    );
+
+    $stmt->execute([
+        'user_id' => $userId,
+    ]);
+
+    $activeUser = $stmt->fetchColumn();
+    $stmt->closeCursor();
+
+    if ($activeUser === false) {
+        return false;
+    }
+
+    $stmt = $this->pdo->prepare(
+        'SELECT id
+        FROM api_tokens
+        WHERE user_id = :user_id
+        AND token_hash = :token_hash
+        AND expires_at > :now
+        FOR UPDATE'
+    );
+
+    $stmt->execute([
+        'user_id' => $userId,
+        'token_hash' => $tokenHash,
+        'now' => (new \DateTimeImmutable())->format('Y-m-d H:i:s'),
+    ]);
+
+    $validToken = $stmt->fetchColumn();
+    $stmt->closeCursor();
+
+    if ($validToken === false) {
+        return false;
+    }
         $hash = hash('sha256', $endpoint);
 
         $stmt = $this->pdo->prepare(

@@ -110,12 +110,11 @@ final class AuthService
     public function logout(int $userId, string $tokenHash): void
     {
         $this->database->transaction(function () use ($userId, $tokenHash): void {
+            $this->tokens->deleteByHash($tokenHash);
             $this->webPushSubscriptions?->deleteForSession(
                 $userId,
                 $tokenHash
             );
-
-            $this->tokens->deleteByHash($tokenHash);
             $this->activity->log($userId, 'auth.logout', 'user', $userId);
         });
     }

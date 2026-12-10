@@ -38,7 +38,12 @@ final class AuthenticationMiddleware implements MiddlewareInterface
         );
 
         if (!$user || $user['status'] !== 'active') {
-            throw ApiException::unauthorized('Your session is invalid or has expired.');
+            throw new ApiException(
+                401,
+                'Your session is invalid or has expired.',
+                [],
+                'ACCESS_TOKEN_EXPIRED'
+            );
         }
 
         if ($this->requiredRole !== null && $user['role'] !== $this->requiredRole) {

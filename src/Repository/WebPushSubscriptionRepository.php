@@ -113,62 +113,120 @@ final class WebPushSubscriptionRepository
         string $endpoint,
         string $p256dh,
         string $auth,
-        string $language
+        string $language,
+        bool $rebindOnly = false
     ): bool {
+        $stmt = $this->pdo->prepare(
+            "SELECT id
+            FROM users
+            WHERE id = :user_id
+            AND status = 'active'
+            AND deleted_at IS NULL
+            AND must_change_password = 0
+            FOR UPDATE"
+        );
+
+        $stmt->execute(['user_id' => $userId]);
+
+        $activeUser = $stmt->fetchColumn();
+        $stmt->closeCursor();
+
+        if ($activeUser === false) {
+            return false;
+        }
+
+        $now = (new \DateTimeImmutable())->format('Y-m-d H:i:s');
 
         $stmt = $this->pdo->prepare(
-        "SELECT id
-        FROM users
-        WHERE id = :user_id
-        AND status = 'active'
-        AND must_change_password = 0
-        FOR UPDATE"
-    );
+            'SELECT id, auth_session_id
+            FROM api_tokens
+            WHERE user_id = :user_id
+            AND token_hash = :token_hash
+            AND expires_at > :now
+            FOR UPDATE'
+        );
 
-    $stmt->execute([
-        'user_id' => $userId,
-    ]);
+        $stmt->execute([
+            'user_id' => $userId,
+            'token_hash' => $tokenHash,
+            'now' => $now,
+        ]);
 
-    $activeUser = $stmt->fetchColumn();
-    $stmt->closeCursor();
+        $validToken = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
 
-    if ($activeUser === false) {
-        return false;
-    }
+        if (!$validToken) {
+            return false;
+        }
 
-    $stmt = $this->pdo->prepare(
-        'SELECT id
-        FROM api_tokens
-        WHERE user_id = :user_id
-        AND token_hash = :token_hash
-        AND expires_at > :now
-        FOR UPDATE'
-    );
+        $sessionId = $validToken['auth_session_id'] !== null
+            ? (int) $validToken['auth_session_id']
+            : null;
 
-    $stmt->execute([
-        'user_id' => $userId,
-        'token_hash' => $tokenHash,
-        'now' => (new \DateTimeImmutable())->format('Y-m-d H:i:s'),
-    ]);
+        if ($sessionId !== null) {
+            $stmt = $this->pdo->prepare(
+                'SELECT id
+                FROM auth_sessions
+                WHERE id = :id
+                AND user_id = :user_id
+                AND revoked_at IS NULL
+                AND idle_expires_at > :idle_now
+                AND absolute_expires_at > :absolute_now
+                LIMIT 1'
+            );
 
-    $validToken = $stmt->fetchColumn();
-    $stmt->closeCursor();
+            $stmt->execute([
+                'id' => $sessionId,
+                'user_id' => $userId,
+                'idle_now' => $now,
+                'absolute_now' => $now,
+            ]);
 
-    if ($validToken === false) {
-        return false;
-    }
+            $validSession = $stmt->fetchColumn();
+            $stmt->closeCursor();
+
+            if ($validSession === false) {
+                return false;
+            }
+        }
+
         $hash = hash('sha256', $endpoint);
+        if ($rebindOnly) {
+            $stmt = $this->pdo->prepare(
+                'SELECT id
+                FROM web_push_subscriptions
+                WHERE endpoint_hash = :endpoint_hash
+                AND user_id = :user_id
+                AND auth_token_hash IS NOT NULL
+                FOR UPDATE'
+            );
+
+            $stmt->execute([
+                'endpoint_hash' => $hash,
+                'user_id' => $userId,
+            ]);
+
+            $existingId = $stmt->fetchColumn();
+            $stmt->closeCursor();
+
+            if ($existingId === false) {
+                return false;
+            }
+        }
 
         $stmt = $this->pdo->prepare(
             'INSERT INTO web_push_subscriptions
-                (user_id, auth_token_hash, endpoint, endpoint_hash, p256dh, auth, language)
+                (user_id, auth_session_id, auth_token_hash,
+                endpoint, endpoint_hash, p256dh, auth, language)
             VALUES
-                (:user_id, :token_hash, :endpoint, :endpoint_hash, :p256dh, :auth, :language)
+                (:user_id, :session_id, :token_hash,
+                :endpoint, :endpoint_hash, :p256dh, :auth, :language)
             ON DUPLICATE KEY UPDATE id = id'
         );
 
         $stmt->execute([
             'user_id' => $userId,
+            'session_id' => $sessionId,
             'token_hash' => $tokenHash,
             'endpoint' => $endpoint,
             'endpoint_hash' => $hash,
@@ -186,13 +244,17 @@ final class WebPushSubscriptionRepository
 
         $stmt->execute(['endpoint_hash' => $hash]);
 
-        if ((int)$stmt->fetchColumn() !== $userId) {
+        $ownerId = $stmt->fetchColumn();
+        $stmt->closeCursor();
+
+        if ((int) $ownerId !== $userId) {
             return false;
         }
 
         $stmt = $this->pdo->prepare(
             'UPDATE web_push_subscriptions
-            SET auth_token_hash = :token_hash,
+            SET auth_session_id = :session_id,
+                auth_token_hash = :token_hash,
                 p256dh = :p256dh,
                 auth = :auth,
                 language = :language,
@@ -202,6 +264,7 @@ final class WebPushSubscriptionRepository
         );
 
         $stmt->execute([
+            'session_id' => $sessionId,
             'token_hash' => $tokenHash,
             'p256dh' => $p256dh,
             'auth' => $auth,
@@ -220,7 +283,8 @@ final class WebPushSubscriptionRepository
         $stmt = $this->pdo->prepare(
             'DELETE FROM web_push_subscriptions
             WHERE user_id = :user_id
-            AND auth_token_hash = :token_hash'
+            AND auth_token_hash = :token_hash
+            AND auth_session_id IS NULL'
         );
 
         $stmt->execute([
@@ -228,7 +292,6 @@ final class WebPushSubscriptionRepository
             'token_hash' => $tokenHash,
         ]);
     }
-
     public function isRegisteredForUser(
         int $userId,
         string $endpoint

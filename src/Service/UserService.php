@@ -317,22 +317,35 @@ final class UserService
     public function changePassword(int $id, array $input): void
     {
         $validator = new InputValidator($input);
+
         $validator
             ->requiredString('current_password', 1, 255)
             ->requiredString('new_password', 12, 255);
+
         if (isset($input['new_password']) && is_string($input['new_password'])) {
             foreach ($this->passwordPolicy->errors($input['new_password']) as $error) {
                 $validator->addError('new_password', $error);
             }
         }
+
         $validator->throwIfInvalid();
 
         $user = $this->users->findById($id);
+
         if (!$user) {
             throw ApiException::notFound('User not found.');
         }
 
-        if (!$this->passwords->verify((string) $input['current_password'], (string) $user['password_hash'])) {
+        if ($user['status'] !== 'active' || !empty($user['deleted_at'])) {
+            throw ApiException::forbidden('This account is inactive.');
+        }
+
+        $verifiedHash = (string) $user['password_hash'];
+
+        if (!$this->passwords->verify(
+            (string) $input['current_password'],
+            $verifiedHash
+        )) {
             throw ApiException::validation([
                 'current_password' => ['Current password is incorrect.']
             ]);
@@ -346,13 +359,58 @@ final class UserService
             ]);
         }
 
-        $this->database->transaction(function () use ($id, $input): void {
+        $newPasswordHash = $this->passwords->hash(
+            (string) $input['new_password']
+        );
+
+        $this->database->transaction(function () use (
+            $id,
+            $verifiedHash,
+            $newPasswordHash
+        ): void {
+            $stmt = $this->database->pdo()->prepare(
+                'SELECT password_hash, status, deleted_at
+                FROM users
+                WHERE id = :id
+                FOR UPDATE'
+            );
+
+            $stmt->execute(['id' => $id]);
+
+            $lockedUser = $stmt->fetch();
+            $stmt->closeCursor();
+
+            if (!$lockedUser) {
+                throw ApiException::notFound('User not found.');
+            }
+
+            if (
+                $lockedUser['status'] !== 'active'
+                || !empty($lockedUser['deleted_at'])
+            ) {
+                throw ApiException::forbidden(
+                    'This account is inactive.'
+                );
+            }
+
+            if (!hash_equals(
+                $verifiedHash,
+                (string) $lockedUser['password_hash']
+            )) {
+                throw ApiException::conflict(
+                    'Your password has changed. Please sign in again.'
+                );
+            }
+
             $this->users->updatePassword(
                 $id,
-                $this->passwords->hash((string) $input['new_password'])
+                $newPasswordHash
             );
+
             $this->users->setMustChangePassword($id, false);
+
             $this->tokens->deleteForUser($id);
+
             $this->activity->log(
                 $id,
                 'profile.password_change',

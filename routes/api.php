@@ -81,7 +81,25 @@ return static function (App $app, array $c): void {
                 $c['config']['auth']['login_rate_limit_window_seconds'],
                 RateLimitMiddleware::STRATEGY_IP
             ));
+        $api->post(
+            '/auth/refresh',
+            [$c[AuthController::class], 'refresh']
+        )->add($rateLimit(
+            'auth.refresh.ip',
+            120,
+            60,
+            RateLimitMiddleware::STRATEGY_IP
+        ));
 
+        $api->post(
+            '/auth/session/logout',
+            [$c[AuthController::class], 'logoutSession']
+        )->add($rateLimit(
+            'auth.session_logout.ip',
+            60,
+            60,
+            RateLimitMiddleware::STRATEGY_IP
+        ));
         $api->group('', function (RouteCollectorProxy $member) use ($c): void {
             $member->post('/auth/logout', [$c[AuthController::class], 'logout']);
             $member->get('/auth/me', [$c[AuthController::class], 'me']);

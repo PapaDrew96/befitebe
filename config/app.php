@@ -68,6 +68,8 @@ return [
         'argon_time_cost' => max(2, (int) $env('PASSWORD_ARGON_TIME_COST', 4)),
         'argon_threads' => max(1, (int) $env('PASSWORD_ARGON_THREADS', 2)),
         'bcrypt_cost' => min(15, max(10, (int) $env('PASSWORD_BCRYPT_COST', 12))),
+        'persistent_login_enabled' => $bool($env('PERSISTENT_LOGIN_ENABLED', false)),
+        'persistent_login_test_user_id' => (int) $env('PERSISTENT_LOGIN_TEST_USER_ID', 0),
     ],
     'mail' => [
         'enabled' => $bool($env('MAIL_ENABLED', false)),

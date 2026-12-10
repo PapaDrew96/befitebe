@@ -25,12 +25,18 @@ final class AuthService
         private readonly PasswordHasher $passwords,
         private readonly int $tokenTtlDays,
         private readonly int $maxActiveTokens,
-        private readonly ?WebPushSubscriptionRepository $webPushSubscriptions = null
+        private readonly ?WebPushSubscriptionRepository $webPushSubscriptions = null,
+        private readonly ?PersistentAuthService $persistentAuth = null,
+        private readonly bool $persistentLoginEnabled = false,
+        private readonly int $persistentLoginTestUserId = 0
     ) {
     }
 
-    public function login(array $input, string $tokenName = 'pwa'): array
-    {
+    public function login(
+    array $input,
+    string $tokenName = 'pwa',
+    bool $rememberMe = false
+    ): array {
         (new InputValidator($input))
             ->requiredString('login', 1, 190)
             ->requiredString('password', 1, 255)
@@ -41,7 +47,6 @@ final class AuthService
         $user = $this->users->findByLogin($login);
 
         if (!$user) {
-            // Perform a real password verification even for unknown accounts to reduce timing leaks.
             $this->passwords->verifyDummy($password);
             throw ApiException::unauthorized('Invalid login credentials.');
         }
@@ -50,61 +55,125 @@ final class AuthService
             throw ApiException::unauthorized('Invalid login credentials.');
         }
 
-        if ($user['status'] !== 'active') {
+        if ($user['status'] !== 'active' || !empty($user['deleted_at'])) {
             throw ApiException::forbidden('This account is inactive.');
         }
 
-        $rawToken = bin2hex(random_bytes(32));
-        $tokenHash = hash('sha256', $rawToken);
-        $now = new DateTimeImmutable();
-        $expiresAt = $now->modify('+' . $this->tokenTtlDays . ' days');
-        $needsRehash = $this->passwords->needsRehash((string) $user['password_hash']);
+        $verifiedHash = (string) $user['password_hash'];
+        $needsRehash = $this->passwords->needsRehash($verifiedHash);
 
-        $this->database->transaction(function () use (
+        return $this->database->transaction(function () use (
             $user,
             $password,
+            $verifiedHash,
             $needsRehash,
-            $tokenHash,
             $tokenName,
-            $now,
-            $expiresAt
-        ): void {
+            $rememberMe
+        ): array {
             $userId = (int) $user['id'];
 
-            if ($needsRehash) {
-                $this->users->updatePassword($userId, $this->passwords->hash($password));
+            $stmt = $this->database->pdo()->prepare(
+                'SELECT * FROM users WHERE id = :id FOR UPDATE'
+            );
+
+            $stmt->execute(['id' => $userId]);
+            $lockedUser = $stmt->fetch();
+            $stmt->closeCursor();
+
+            if (
+                !$lockedUser
+                || !hash_equals(
+                    $verifiedHash,
+                    (string) $lockedUser['password_hash']
+                )
+            ) {
+                throw ApiException::unauthorized('Invalid login credentials.');
             }
 
-            $this->tokens->deleteExpiredForUser($userId, $now->format('Y-m-d H:i:s'));
-            $this->tokens->create(
-                $userId,
-                $tokenHash,
-                mb_substr($tokenName, 0, 100),
-                $expiresAt->format('Y-m-d H:i:s')
-            );
-            $this->tokens->trimForUser($userId, $this->maxActiveTokens);
+            if (
+                $lockedUser['status'] !== 'active'
+                || !empty($lockedUser['deleted_at'])
+            ) {
+                throw ApiException::forbidden('This account is inactive.');
+            }
 
-            $this->users->updateLastLogin(
-                $userId,
-                $now->format('Y-m-d H:i:s')
-            );
+            $now = new DateTimeImmutable();
+            $nowSql = $now->format('Y-m-d H:i:s');
+
+            if ($needsRehash) {
+                $this->users->updatePassword(
+                    $userId,
+                    $this->passwords->hash($password)
+                );
+            }
+
+            $this->tokens->deleteExpiredForUser($userId, $nowSql);
+
+            $usePersistentLogin =
+                $rememberMe
+                && $this->persistentLoginEnabled
+                && (
+                    $this->persistentLoginTestUserId === 0
+                    || $this->persistentLoginTestUserId === $userId
+                )
+                && $this->persistentAuth !== null
+                && empty($lockedUser['must_change_password'])
+                && in_array($lockedUser['role'], ['member', 'admin'], true);
+
+            if ($usePersistentLogin) {
+                $result = $this->persistentAuth->createForAuthenticatedUser(
+                    $userId,
+                    $tokenName,
+                    $this->maxActiveTokens
+                );
+            } else {
+                $rawToken = bin2hex(random_bytes(32));
+                $tokenHash = hash('sha256', $rawToken);
+
+                $expiresAt = $now->modify(
+                    '+' . $this->tokenTtlDays . ' days'
+                );
+
+                $this->tokens->create(
+                    $userId,
+                    $tokenHash,
+                    mb_substr($tokenName, 0, 100),
+                    $expiresAt->format('Y-m-d H:i:s')
+                );
+
+                $this->tokens->trimForUser(
+                    $userId,
+                    $this->maxActiveTokens
+                );
+
+                $result = [
+                    'token' => $rawToken,
+                    'token_type' => 'Bearer',
+                    'expires_at' => $expiresAt->format(DATE_ATOM),
+                ];
+            }
+
+            $this->users->updateLastLogin($userId, $nowSql);
+
             $this->activity->log(
                 $userId,
                 'auth.login',
                 'user',
                 $userId,
-                $needsRehash ? ['password_hash_upgraded' => true] : []
+                [
+                    'password_hash_upgraded' => $needsRehash,
+                    'persistent_login' => $usePersistentLogin,
+                ]
             );
+
+            $fresh = $this->users->findById($userId);
+
+            $result['user'] = UserPresenter::one(
+                $fresh ?? $lockedUser
+            );
+
+            return $result;
         });
-
-        $fresh = $this->users->findById((int) $user['id']);
-
-        return [
-            'token' => $rawToken,
-            'token_type' => 'Bearer',
-            'expires_at' => $expiresAt->format(DATE_ATOM),
-            'user' => UserPresenter::one($fresh ?? $user),
-        ];
     }
 
     public function logout(int $userId, string $tokenHash): void

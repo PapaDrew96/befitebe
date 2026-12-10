@@ -17,6 +17,12 @@ $database = new Database($config['database']);
 $pdo = $database->pdo();
 
 $deletedTokens = $pdo->exec('DELETE FROM api_tokens WHERE expires_at <= NOW()');
+$deletedAuthSessions = $pdo->exec(
+    "DELETE FROM auth_sessions
+     WHERE absolute_expires_at <= NOW()
+        OR idle_expires_at <= NOW()
+        OR revoked_at <= DATE_SUB(NOW(), INTERVAL 7 DAY)"
+);
 $deletedResets = $pdo->exec(
     "DELETE FROM password_reset_tokens
      WHERE expires_at <= NOW()
@@ -31,4 +37,9 @@ fwrite(STDOUT, sprintf(
     (int) $deletedTokens,
     (int) $deletedResets,
     (int) $deletedLimits
+));
+
+fwrite(STDOUT, sprintf(
+    "Persistent auth cleanup: %d expired or revoked sessions removed.\n",
+    (int) $deletedAuthSessions
 ));

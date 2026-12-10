@@ -46,6 +46,10 @@ use Befit\Repository\SettingRepository;
 use Befit\Repository\TokenRepository;
 use Befit\Repository\UserRepository;
 use Befit\Repository\WaitlistRepository;
+use Befit\Repository\AuthSessionRepository;
+use Befit\Repository\RefreshTokenRepository;
+use Befit\Service\PersistentAuthService;
+use Befit\Security\PersistentAuthRequest;
 use Befit\Security\PasswordHasher;
 use Befit\Security\PasswordPolicy;
 use Befit\Security\ProductionSecurity;
@@ -109,6 +113,8 @@ $pdo = $database->pdo();
 
 $userRepository = new UserRepository($pdo);
 $tokenRepository = new TokenRepository($pdo);
+$authSessionRepository = new AuthSessionRepository($pdo);
+$refreshTokenRepository = new RefreshTokenRepository($pdo);
 $scheduleRepository = new ScheduleRepository($pdo);
 $bookingRepository = new BookingRepository($pdo);
 $dashboardRepository = new DashboardRepository($pdo);
@@ -157,6 +163,13 @@ $passwordHasher = new PasswordHasher(
 $passwordPolicy = new PasswordPolicy($config['auth']['password_min_length']);
 $clientIpResolver = new ClientIpResolver($config['security']['trusted_proxies']);
 
+$persistentAuthService = new PersistentAuthService(
+    $database,
+    $authSessionRepository,
+    $refreshTokenRepository,
+    $tokenRepository
+);
+
 $authService = new AuthService(
     $database,
     $userRepository,
@@ -165,7 +178,10 @@ $authService = new AuthService(
     $passwordHasher,
     $config['auth']['token_ttl_days'],
     $config['auth']['token_max_active_per_user'],
-    $webPushSubscriptionRepository
+    $webPushSubscriptionRepository,
+    $persistentAuthService,
+    $config['auth']['persistent_login_enabled'],
+    $config['auth']['persistent_login_test_user_id']
 );
 $userService = new UserService(
     $database,
@@ -286,7 +302,15 @@ $c = [
     'token_repository' => $tokenRepository,
     'client_ip_resolver' => $clientIpResolver,
     HealthController::class => new HealthController($database),
-    AuthController::class => new AuthController($authService, $userService),
+    AuthController::class => new AuthController(
+        $authService,
+        $userService,
+        $persistentAuthService,
+        new PersistentAuthRequest(
+            $config['cors']['allowed_origins']
+        ),
+        $config['auth']['persistent_login_enabled']
+    ),
     PasswordResetController::class => new PasswordResetController($passwordResetService),
     PaymentController::class => new PaymentController($paymentService),
     ProfileController::class => new ProfileController($userService, $accountDeletionService),

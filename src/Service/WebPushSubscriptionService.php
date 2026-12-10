@@ -75,14 +75,15 @@ final class WebPushSubscriptionService
                 'keys' => [$e->getMessage()],
             ]);
         }
-
+        $rebindOnly = ($input['rebind_only'] ?? false) === true;
         $this->database->transaction(function () use (
             $userId,
             $tokenHash,
             $endpoint,
             $p256dh,
             $auth,
-            $language
+            $language,
+            $rebindOnly,
         ): void {
             $registered = $this->subscriptions->registerForSession(
                 $userId,
@@ -90,7 +91,8 @@ final class WebPushSubscriptionService
                 $endpoint,
                 $p256dh,
                 $auth,
-                $language
+                $language,
+                $rebindOnly
             );
 
             if (!$registered) {

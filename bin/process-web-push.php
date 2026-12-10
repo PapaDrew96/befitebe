@@ -115,10 +115,25 @@ try {
         DELETE s
         FROM web_push_subscriptions s
         LEFT JOIN users u ON u.id = s.user_id
+        LEFT JOIN auth_sessions a ON a.id = s.auth_session_id
         WHERE u.id IS NULL
             OR u.status <> 'active'
+            OR u.deleted_at IS NOT NULL
             OR u.must_change_password = 1
-            OR s.auth_token_hash IS NULL
+            OR (
+                s.auth_session_id IS NULL
+                AND s.auth_token_hash IS NULL
+            )
+            OR (
+                s.auth_session_id IS NOT NULL
+                AND (
+                    a.id IS NULL
+                    OR a.user_id <> s.user_id
+                    OR a.revoked_at IS NOT NULL
+                    OR a.idle_expires_at <= CURRENT_TIMESTAMP
+                    OR a.absolute_expires_at <= CURRENT_TIMESTAMP
+                )
+            )
     ");
     $cleanup->execute();
     $stats['subscriptions_cleaned'] = $cleanup->rowCount();
@@ -186,7 +201,8 @@ try {
             s.p256dh,
             s.auth,
             s.language,
-            s.auth_token_hash
+            s.auth_token_hash,
+            s.auth_session_id
         FROM push_notification_queue q
         INNER JOIN notifications n
             ON n.id = q.notification_id
@@ -197,10 +213,26 @@ try {
             ON u.id = n.user_id
             AND u.status = 'active'
             AND u.must_change_password = 0
-        WHERE q.id = :id
+            AND u.deleted_at IS NULL
+            LEFT JOIN auth_sessions a
+                ON a.id = s.auth_session_id
+            WHERE q.id = :id
             AND q.status = 'processing'
             AND q.lock_token = :token
-            AND s.auth_token_hash IS NOT NULL
+            AND (
+            (
+                s.auth_session_id IS NULL
+                AND s.auth_token_hash IS NOT NULL
+            )
+            OR (
+                s.auth_session_id IS NOT NULL
+                AND a.id IS NOT NULL
+                AND a.user_id = s.user_id
+                AND a.revoked_at IS NULL
+                AND a.idle_expires_at > CURRENT_TIMESTAMP
+                AND a.absolute_expires_at > CURRENT_TIMESTAMP
+            )
+        )
     ");
 
     // Finalize a queue item or schedule another attempt.
@@ -231,7 +263,8 @@ try {
             AND endpoint_hash = :hash
             AND p256dh = :p256dh
             AND auth = :auth
-            AND auth_token_hash = :auth_token_hash
+            AND auth_token_hash <=> :auth_token_hash
+            AND auth_session_id <=> :auth_session_id
     ");
 
     for ($i = 0; $i < $batch && microtime(true) < $deadline; $i++) {
@@ -302,6 +335,7 @@ try {
                     'p256dh' => $row['p256dh'],
                     'auth' => $row['auth'],
                     'auth_token_hash' => $row['auth_token_hash'],
+                    'auth_session_id' => $row['auth_session_id'],
                 ]);
 
                 if ($delete->rowCount() === 1) {
